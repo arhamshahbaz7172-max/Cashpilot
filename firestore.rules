@@ -1,0 +1,95 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Primitives
+    function isSignedIn() { return request.auth != null; }
+    function isOwner(userId) { return isSignedIn() && request.auth.uid == userId; }
+    function isAdmin() { 
+      return isSignedIn() && 
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['admin', 'owner']; 
+    }
+    function isValidId(id) { return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$'); }
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+
+    // User Profile Validation
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'balance']) &&
+             data.uid is string && data.uid.size() <= 128 &&
+             data.email is string && data.email.size() <= 256 &&
+             data.role in ['user', 'admin', 'moderator', 'owner'] &&
+             data.balance is number &&
+             data.streak is number &&
+             data.coins is number;
+    }
+
+    // Transaction Validation
+    function isValidTransaction(data) {
+      return data.keys().hasAll(['id', 'userId', 'amount', 'type', 'date']) &&
+             data.id is string && data.id.size() <= 128 &&
+             data.userId is string && data.userId.size() <= 128 &&
+             data.amount is number &&
+             data.type in ['income', 'expense'] &&
+             data.date is number &&
+             (data.keys().size() <= 10); // Limit extra fields
+    }
+
+    // Goal Validation
+    function isValidGoal(data) {
+      return data.keys().hasAll(['id', 'userId', 'title', 'targetAmount', 'currentAmount']) &&
+             data.id is string && data.id.size() <= 128 &&
+             data.title is string && data.title.size() <= 100 &&
+             data.targetAmount is number &&
+             data.currentAmount is number;
+    }
+
+    // 1. Users Collection
+    match /users/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+      
+      allow create: if isSignedIn() && isOwner(userId) && isValidUser(incoming()) && 
+                    incoming().role == 'user'; // Users can only create themselves as 'user' role
+      
+      allow update: if isOwner(userId) && isValidUser(incoming()) && (
+        // Prevent privilege escalation
+        incoming().role == existing().role &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        // Protect sensitive fields
+        (!incoming().diff(existing()).affectedKeys().hasAny(['isBanned']))
+      ) || isAdmin();
+    }
+
+    // 2. Transactions Collection (Sub-collection)
+    match /users/{userId}/transactions/{transactionId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isOwner(userId) && isValidId(transactionId) && isValidTransaction(incoming()) && 
+                    incoming().userId == userId;
+      allow update: if false; // Transactions should generally be immutable or admin-only
+      allow delete: if isOwner(userId) || isAdmin();
+    }
+
+    // 3. Goals Collection
+    match /users/{userId}/goals/{goalId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isOwner(userId) && isValidId(goalId) && isValidGoal(incoming()) && 
+                    incoming().userId == userId;
+      allow update: if isOwner(userId) && isValidGoal(incoming()) &&
+                    incoming().userId == existing().userId &&
+                    incoming().id == existing().id;
+      allow delete: if isOwner(userId) || isAdmin();
+    }
+
+    // 4. Rewards Collection
+    match /users/{userId}/rewards/{rewardId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create, update, delete: if isAdmin(); // Only system/admin grants rewards
+    }
+  }
+}

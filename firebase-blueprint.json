@@ -1,0 +1,86 @@
+{
+  "entities": {
+    "User": {
+      "title": "User Profile",
+      "description": "Authenticated user profile and financial state",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "displayName": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "role": { "type": "string", "enum": ["user", "admin", "moderator", "owner"] },
+        "createdAt": { "type": "number" },
+        "balance": { "type": "number" },
+        "currency": { "type": "string" },
+        "streak": { "type": "number" },
+        "lastActive": { "type": "number" },
+        "coins": { "type": "number" },
+        "isBanned": { "type": "boolean" }
+      },
+      "required": ["uid", "email", "role", "balance"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "A single income or expense record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "amount": { "type": "number" },
+        "type": { "type": "string", "enum": ["income", "expense"] },
+        "category": { "type": "string" },
+        "description": { "type": "string" },
+        "date": { "type": "number" }
+      },
+      "required": ["id", "userId", "amount", "type", "date"]
+    },
+    "SavingsGoal": {
+      "title": "Savings Goal",
+      "description": "A target saving objective",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "targetAmount": { "type": "number" },
+        "currentAmount": { "type": "number" },
+        "createdAt": { "type": "number" },
+        "deadline": { "type": "number" }
+      },
+      "required": ["id", "userId", "title", "targetAmount", "currentAmount"]
+    },
+    "Reward": {
+      "title": "Reward",
+      "description": "Unlocked achievement for a user",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "unlockedAt": { "type": "number" },
+        "icon": { "type": "string" }
+      },
+      "required": ["id", "userId", "title", "unlockedAt"]
+    }
+  },
+  "firestore": {
+    "users/{userId}": {
+      "schema": "User",
+      "description": "User profiles"
+    },
+    "users/{userId}/transactions/{transactionId}": {
+      "schema": "Transaction",
+      "description": "User specific transactions"
+    },
+    "users/{userId}/goals/{goalId}": {
+      "schema": "SavingsGoal",
+      "description": "User specific savings goals"
+    },
+    "users/{userId}/rewards/{rewardId}": {
+      "schema": "Reward",
+      "description": "User specific rewards"
+    }
+  }
+}
